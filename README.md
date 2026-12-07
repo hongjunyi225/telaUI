@@ -3,6 +3,9 @@
 给 [**sfumato tela**](https://github.com/sfumato-ai/tela) 套一个本地网页操作台：拖素材、写提示词、点一下就在本机出片。
 零第三方依赖（Python 标准库 + 一个 `tela.exe` + ffmpeg），默认跑在 `http://127.0.0.1:8900`。
 
+> **这套界面是我老婆徒弟（豆包 AI 助手）做的。** 页面、本地服务和那堆 CLI 翻译逻辑都是她一行行写出来的，我只负责提需求、挑毛病和验收。谢谢你，老婆徒弟。
+
+
 > **This project is only an unofficial GUI front-end. It does not include, redistribute, or modify the tela engine.**
 > All credit for the inference engine belongs to **Sfumato AI** — <https://github.com/sfumato-ai/tela>.
 
@@ -29,6 +32,32 @@ tela 是 **Sfumato AI** 写的 **纯 C++20 + CUDA 推理引擎**，按官方 REA
 正因为它是纯 CLI 引擎、参数高度工程化（几十个 flag、尺寸必须是 32 的倍数、素材要用 `<Picture n>` / `<Video n>` 手工编号），我这种每天出片的人用起来太费手指。**telaUI 就是补这一层**：把 CLI 翻译成看得见、点得动的界面，引擎本身一行没动。
 
 > tela 授权为 **Sfumato Source-Available Community License v1.0**：个人、学术、非营利，以及年营收与外部融资均低于 100 万美元的组织可免费使用；超过需向 `francesco@sfumato.ai` 申请商业授权。本仓库仅为前端外壳，**不附带 tela 本体与任何模型权重**，请自行前往上游获取并遵守其许可。
+
+---
+
+## 界面一览（真实截图）
+
+四张都是本机跑出来的原界面，不是设计稿；切到哪个标签，就只有那个专区的槽位和参数，互不污染。
+
+### 常规参考
+参考图 + 动作视频，`<Picture 1>` / `<Video 1>` 自动编号。
+
+![常规参考](docs/01_ref.jpg)
+
+### 换人
+引导视频 + 目标人物，`keyframe-until` 决定从第几秒开始换人（调小就不会「最后才换」）。
+
+![换人](docs/02_remake.jpg)
+
+### 局部重绘
+源视频 + 遮罩 + `denoise`，重绘强度直接看得见。
+
+![局部重绘](docs/03_inpaint.jpg)
+
+### 首尾帧
+首帧、尾帧各一张图，动作段自己补中间。
+
+![首尾帧](docs/04_flf.jpg)
 
 ---
 
