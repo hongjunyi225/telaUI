@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+ui/media/
+ui/jobs/
+out/
+*.log
