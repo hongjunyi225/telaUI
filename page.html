@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TELA 画布 · 引擎出片台</title>
+<style>
+:root{
+  --bg:#0e1116;--panel:#161b23;--line:#2a3240;--txt:#e8edf5;--dim:#8d99ac;
+  --acc:#ff7a45;--ok:#39d2a4;--err:#ff5c6c;--run:#ffb648;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(1200px 600px at 85% -10%,#1d2531 0%,#0e1116 60%);
+  color:var(--txt);font:14px/1.55 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;align-items:center;gap:14px;padding:10px 18px;border-bottom:1px solid var(--line);background:#0b0e13}
+header h1{font-size:16px;margin:0;letter-spacing:.5px;white-space:nowrap}
+header h1 span{color:var(--dim);font-weight:400;font-size:12px;margin-left:8px}
+.pill{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--dim);white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:#4a5566}
+.dot.loading,.dot.running{background:var(--run);box-shadow:0 0 10px rgba(255,182,72,.6)}
+.dot.done{background:var(--ok)}
+.dot.error{background:var(--err)}
+.gpu{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--dim);white-space:nowrap}
+.gpu .bar{width:110px;height:7px;border-radius:6px;background:#222a36;overflow:hidden}
+.gpu .bar i{display:block;height:100%;background:linear-gradient(90deg,#39d2a4,#ffb648);width:0}
+.gbtn{border:1px solid #3a4354;background:#171e28;color:#c7d2e0;border-radius:9px;padding:6px 11px;font-size:12px;cursor:pointer}
+.gbtn:hover{border-color:#55647c;color:#fff}
+main{flex:1;display:grid;grid-template-columns:1fr 468px;min-height:0}
+.left{display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--line)}
+.canvaswrap{padding:12px 14px 6px;display:flex;flex-direction:column;gap:9px}
+#drop{border:1.5px dashed #35404f;border-radius:12px;padding:14px;background:#121721;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+  color:var(--dim);cursor:pointer;min-height:92px;text-align:center;transition:.15s}
+#drop.hot{border-color:var(--acc);background:#1d2029;color:var(--txt)}
+#drop b{color:var(--txt);font-size:14px}
+#drop small{font-size:11.5px}
+.thumbs{display:flex;gap:9px;flex-wrap:wrap;overflow:auto;max-height:152px}
+.card{position:relative;width:88px;height:112px;border:1px solid var(--line);border-radius:10px;
+  background:#0f141c;overflow:hidden;display:flex;flex-direction:column}
+.card img,.card video{width:100%;flex:1;object-fit:cover;background:#000;min-height:0}
+.card .aud{flex:1;display:flex;align-items:center;justify-content:center;font-size:22px;color:#ffb648}
+.card .badge{position:absolute;top:5px;left:5px;background:rgba(255,122,69,.92);color:#fff;
+  font-size:10.5px;padding:1px 6px;border-radius:999px;font-weight:600}
+.card .x{position:absolute;top:4px;right:4px;width:18px;height:18px;border-radius:50%;border:0;
+  background:rgba(0,0,0,.65);color:#fff;cursor:pointer;font-size:11px;line-height:18px;padding:0}
+#ffrow{display:flex;gap:9px}
+.ffbox{flex:1;position:relative;border:1.5px dashed #35404f;border-radius:10px;background:#121721;
+  color:var(--dim);cursor:pointer;text-align:center;font-size:13px;padding:8px 6px;min-height:74px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;transition:.15s}
+.ffbox:hover{border-color:#55647c}
+.ffbox.has{border-style:solid;border-color:var(--acc)}
+.ffbox b{color:var(--txt);font-size:12.5px;font-weight:600}
+.ffbox small{font-size:11px;color:var(--dim)}
+.ffbox img{max-height:52px;max-width:100%;border-radius:6px;object-fit:contain;background:#000}
+.ffbox .nm{font-size:10.5px;color:#8d99ac;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ffbox .tinyx{position:absolute;top:3px;right:3px;width:17px;height:17px;border-radius:50%;border:0;
+  background:rgba(0,0,0,.7);color:#fff;cursor:pointer;font-size:11px;line-height:17px;padding:0}
+.prog{border:1px solid var(--line);border-radius:11px;background:#121821;padding:9px 12px;margin:6px 14px 0}
+.prog .top{display:flex;gap:10px;align-items:center;font-size:12.5px;color:var(--dim)}
+.prog .top b{color:var(--txt)}
+.track{height:8px;border-radius:6px;background:#222a36;overflow:hidden;margin-top:7px}
+.track i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff7a45,#ffb648);transition:width .8s}
+.dock{flex:1;margin:8px 14px 12px;border:1px solid var(--line);border-radius:12px;background:#0a0d12;
+  display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.tabs{display:flex;gap:4px;padding:6px 8px;border-bottom:1px solid var(--line);background:#0d1117}
+.tabs button{border:0;background:transparent;color:var(--dim);font-size:12.5px;padding:5px 12px;border-radius:8px;cursor:pointer}
+.tabs button.on{background:#1c2531;color:#fff}
+.pane{flex:1;display:none;min-height:0;overflow:auto}
+.pane.on{display:flex;flex-direction:column}
+pre.log{margin:0;padding:10px 12px;font:12px/1.5 Consolas,"Cascadia Mono",monospace;color:#b7c2d1;
+  white-space:pre-wrap;word-break:break-all;overflow:auto;flex:1}
+table.jobs{width:100%;border-collapse:collapse;font-size:12.5px}
+table.jobs th{color:#6b788d;font-weight:500;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#0a0d12}
+table.jobs td{padding:7px 10px;border-bottom:1px solid #1a212b;color:#c2cddb;white-space:nowrap}
+table.jobs tr:hover td{background:#121821}
+.tagpx{font-size:11px;padding:1px 7px;border-radius:999px;background:#1e2732;color:#9fb0c6}
+.tagpx.done{background:rgba(57,210,164,.16);color:#39d2a4}
+.tagpx.running,.tagpx.loading{background:rgba(255,182,72,.16);color:#ffb648}
+.tagpx.error{background:rgba(255,92,108,.16);color:#ff5c6c}
+.mini2{border:1px solid #2a3240;background:#161d27;color:#8d99ac;border-radius:7px;font-size:11.5px;padding:3px 8px;cursor:pointer}
+.gallery{display:flex;gap:10px;flex-wrap:wrap;padding:10px}
+.gallery .g{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#0f141c}
+.gallery video{display:block;width:158px;height:90px;object-fit:cover;background:#000}
+.gallery .n{font-size:11px;color:var(--dim);padding:4px 7px;max-width:158px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+aside{background:#0f131a;display:flex;flex-direction:column;min-height:0}
+.scroll{overflow:auto;padding:12px 16px 18px}
+label{display:block;font-size:12.5px;color:var(--dim);margin:10px 0 4px}
+textarea,input,select{width:100%;background:#121821;color:var(--txt);border:1px solid var(--line);
+  border-radius:9px;padding:8px 10px;font:13px/1.5 inherit;outline:none}
+textarea:focus,input:focus,select:focus{border-color:#4a5a70}
+textarea{min-height:126px;resize:vertical}
+.row{display:flex;gap:9px}
+.row>div{flex:1}
+.mini{display:flex;gap:7px;flex-wrap:wrap;margin-top:5px}
+.mini button{font-size:11.5px;padding:4px 8px;border-radius:7px;border:1px solid var(--line);
+  background:#161d27;color:var(--dim);cursor:pointer}
+.mini button:hover{color:var(--txt);border-color:#3d4b5e}
+.actions{display:flex;gap:9px;margin-top:14px}
+.primary{flex:1;border:0;border-radius:11px;padding:12px;font-size:15px;font-weight:700;cursor:pointer;
+  background:linear-gradient(135deg,#ff7a45,#ff5a3c);color:#fff}
+.primary:disabled{background:#2b3240;color:#6b788d;cursor:not-allowed}
+.stop{border:1px solid #5a2f36;background:#1d1418;color:#ff818f;border-radius:11px;padding:12px 16px;cursor:pointer;font-size:14px}
+.hint{font-size:11.5px;color:#6b788d;margin-top:6px;line-height:1.5}
+.upscale{margin-top:12px;padding:9px 11px;border:1px solid #253046;border-radius:8px;background:#0d1420}
+.ck{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;color:#c8d3e4;cursor:pointer;line-height:1.45}
+.ck input{width:auto;margin-top:3px}
+details{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:0 11px;background:#121721}
+details summary{cursor:pointer;font-size:12.5px;color:var(--dim);padding:8px 0}
+details[open]{padding-bottom:10px}
+.err{color:#ff818f}
+.zonebar{display:flex;gap:6px;padding:2px 0 6px}
+.zonebar button{flex:1;border:1px solid #2a3240;background:#121821;color:#8d99ac;font-size:12.5px;
+  padding:7px 0;border-radius:9px;cursor:pointer;transition:.15s}
+.zonebar button:hover{color:#fff;border-color:#3d4b5e}
+.zonebar button.on{background:linear-gradient(135deg,#2a1f18,#31201a);border-color:#8a4b2f;color:#ffb08a;font-weight:600}
+.zone{display:none;flex-direction:column;gap:9px}
+.zone.on{display:flex}
+.slotrow{display:flex;gap:9px}
+.slot{flex:1;position:relative;border:1.5px dashed #35404f;border-radius:10px;background:#121721;
+  color:var(--dim);cursor:pointer;text-align:center;padding:10px 6px;min-height:96px;overflow:hidden;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:.15s}
+.slot:hover{border-color:#55647c}
+.slot.has{border-style:solid;border-color:var(--acc)}
+.slot b{color:var(--txt);font-size:12.5px}
+.slot small{font-size:11px;color:var(--dim);line-height:1.35}
+.slot img,.slot video{max-height:74px;max-width:100%;border-radius:6px;object-fit:contain;background:#000}
+.slot .nm{font-size:10.5px;color:#8d99ac;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot .tinyx{position:absolute;top:3px;right:3px;width:17px;height:17px;border-radius:50%;border:0;
+  background:rgba(0,0,0,.7);color:#fff;cursor:pointer;font-size:11px;line-height:17px;padding:0}
+
+</style>
+</head>
+<body>
+<header>
+  <h1>TELA 画布<span>拖素材 · 填词 · 一键出片</span></h1>
+  <div class="pill"><span id="dot" class="dot idle"></span><span id="st">待机</span><span id="eta"></span></div>
+  <div class="gpu">
+    <span>显存</span>
+    <span id="gpuTxt">— / — GB</span>
+    <div class="bar"><i id="gpuBar"></i></div>
+    <span id="gpuUtil">—</span>
+    <button class="gbtn" id="freevram">清空显存</button>
+  </div>
+</header>
+
+<main>
+  <div class="left">
+    <div class="canvaswrap">
+      <div class="zonebar" id="zonebar">
+        <button class="on" data-zone="ref">常规参考</button>
+        <button data-zone="remake">换人</button>
+        <button data-zone="inpaint">局部重绘</button>
+        <button data-zone="flf">首尾帧</button>
+      </div>
+
+      <div class="zone on" id="zone-ref">
+        <div id="drop">
+          <b>把图片 / 视频 / 音频拖到这里</b>
+          <small>按顺序标号：<code>&lt;Picture 1&gt;</code>、<code>&lt;Video 1&gt;</code>、<code>&lt;Audio 1&gt;</code></small>
+          <small style="color:#5d6a7d">png / jpg / webp / mp4 / mov / mp3 / wav / m4a</small>
+        </div>
+        <div class="thumbs" id="thumbs"></div>
+        <div class="mini"><button id="tplRef">填入常规示例提示词</button></div>
+        <div class="row" style="align-items:center">
+          <div style="flex:1;color:#6b788d;font-size:11.5px">先放 1 张人物图当 &lt;Picture 1&gt;，要跟动作再放视频当 &lt;Video 1&gt;</div>
+          <div style="flex:0 0 auto"><button class="mini2" id="clear">清空画布</button></div>
+        </div>
+      </div>
+
+      <div class="zone" id="zone-remake">
+        <div class="slotrow">
+          <div class="slot" id="slotGuide"><b>引导视频</b><small>要被改编的那段原片</small></div>
+          <div class="slot" id="slotFace"><b>目标人物</b><small>要换成谁的脸 / 身型</small></div>
+        </div>
+        <div class="row">
+          <div><label>关键帧保持强度 0–1（越小越早换人）</label><input id="kfUntil" placeholder="0.3"></div>
+          <div><label>钉住关键帧（帧号，可空）</label><input id="pins" placeholder="0,36,72"></div>
+        </div>
+        <div class="mini"><button id="tplRemake">填入换人示例提示词</button></div>
+        <div style="color:#6b788d;font-size:11.5px">这两格是换人专用，不跟常规参考混。kfUntil 默认 0.9 就是「前九成照抄原片、最后一成才换人」——想一开场就换，填 0.2–0.4。</div>
+      </div>
+
+      <div class="zone" id="zone-inpaint">
+        <div class="slotrow">
+          <div class="slot" id="slotCanvas"><b>源视频</b><small>被改的那条片子</small></div>
+          <div class="slot" id="slotMask"><b>遮罩</b><small>白色=重画，黑色=保留</small></div>
+        </div>
+        <div class="row">
+          <div><label>重绘强度 denoise 0–1</label><input id="denoise" value="0.35"></div>
+          <div><label>遮罩生长 / 羽化（像素）</label><input id="maskGrow" placeholder="8"></div>
+          <div><label>&nbsp;</label><input id="maskFeather" placeholder="16"></div>
+        </div>
+        <label class="ck"><input type="checkbox" id="maskInvert"> 反相遮罩（黑色=重画区）</label>
+        <label class="ck"><input type="checkbox" id="facefix"> 小脸修复 --facefix（与遮罩互斥，勾了走全脸修复）</label>
+        <div class="mini"><button id="tplInpaint">填入重绘示例提示词</button></div>
+        <div style="color:#6b788d;font-size:11.5px">源视频帧数要和这次出片帧数一致（先出一版，再拿这版当源）。</div>
+      </div>
+
+      <div class="zone" id="zone-flf">
+        <div id="ffrow">
+          <div class="ffbox" id="ffFirst"><b>首帧</b><small>点击上传</small></div>
+          <div class="ffbox" id="ffLast"><b>尾帧</b><small>点击上传</small></div>
+        </div>
+        <div class="mini"><button id="tplFlf">填入首尾帧示例提示词</button></div>
+        <div style="color:#6b788d;font-size:11.5px">首尾帧是独立通道（FL2VA）：和参考图互斥，只用这两张图锁开头和结尾，构图更稳。</div>
+      </div>
+    </div>
+
+    <div class="prog">
+      <div class="top"><b id="pTitle">待机中</b><span id="pElapsed"></span><span style="margin-left:auto" id="pEst"></span></div>
+      <div class="track"><i id="pBar"></i></div>
+    </div>
+
+    <div class="dock">
+      <div class="tabs">
+        <button class="on" data-pane="log">运行日志</button>
+        <button data-pane="jobs">任务列表 <span id="jobCount">0</span></button>
+        <button data-pane="gal">成片</button>
+      </div>
+      <div class="pane on" id="pane-log"><pre class="log" id="log">等待任务…</pre></div>
+      <div class="pane" id="pane-jobs">
+        <table class="jobs"><thead><tr><th>开始</th><th>参数</th><th>状态</th><th>耗时</th><th>操作</th></tr></thead>
+        <tbody id="jobsBody"></tbody></table>
+      </div>
+      <div class="pane" id="pane-gal"><div class="gallery" id="gallery"></div></div>
+    </div>
+  </div>
+
+  <aside>
+    <div class="scroll">
+      <label>提示词（点下面的按钮插入素材标签）</label>
+      <textarea id="prompt" placeholder="例：&lt;Picture 1&gt; 中的女子坐在矮台上，双手放腿上，镜头缓慢推近，短发轻晃，室内右侧柔光…"></textarea>
+      <div class="mini" id="tagbtns"></div>
+      <div class="mini">
+        <button id="tpl">套用六段式模板</button>
+        <button id="sheettpl">四视图设定片</button>
+        <button id="negless">清空</button>
+      </div>
+      <div class="hint">想跑回以前某一条：到「任务列表」里点那行的 <b>复用参数</b>，参数和素材会填回画板，改完自己点「开始生成」。</div>
+
+      <div class="row">
+        <div>
+          <label>画面尺寸</label>
+          <select id="size">
+            <option value="576x1024" selected>576×1024 · 0.56MP 竖</option>
+            <option value="448x896">448×896 · 0.40MP 竖</option>
+            <option value="736x1312">736×1312 · 0.96MP 竖</option>
+            <option value="1024x576">1024×576 · 0.56MP 横</option>
+            <option value="1280x704">1280×704 · 0.90MP 横</option>
+            <option value="auto">跟随参考视频</option>
+          </select>
+        </div>
+        <div>
+          <label>帧数</label>
+          <select id="frames">
+            <option value="56">56 · 2.3s（四视图设定片）</option>
+            <option value="73" selected>73 · 3.04s</option>
+            <option value="107">107 · 4.46s</option>
+            <option value="158">158 · 6.58s</option>
+            <option value="243">243 · 10.1s</option>
+            <option value="auto">跟随参考视频</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label>种子</label>
+          <input id="seed" value="42">
+        </div>
+        <div>
+          <label>声音</label>
+          <select id="audio">
+            <option value="none" selected>静音（后期另配）</option>
+            <option value="generate">引擎自己出声</option>
+            <option value="forced">用参考视频原声</option>
+            <option value="ref">用画布里的音频当音轨</option>
+          </select>
+        </div>
+        <div>
+          <label>参考图清晰度</label>
+          <select id="refsize">
+            <option value="0.92mp" selected>0.92mp</option>
+            <option value="0.6mp">0.6mp</option>
+            <option value="512x512">512×512</option>
+          </select>
+        </div>
+      </div>
+      <div class="hint">要模仿某个人的音色：把她的说话/唱歌音频拖进画布（成为 <b>&lt;Audio 1&gt;</b>），声音选「引擎自己出声」→ 用这段音频当音色参考、说话内容由提示词决定；选「用画布里的音频当音轨」→ 整条音轨直接换成这段原声。</div>
+
+      <div class="row">
+        <div>
+          <label>LoRA 方案</label>
+          <select id="loraMode">
+            <option value="pika" selected>pika flex（默认 · 脸更贴参考图）</option>
+            <option value="mystic">Mystic + 加速（质感更强）</option>
+            <option value="both">pika + Mystic + 加速（三挂对照）</option>
+          </select>
+        </div>
+        <div>
+          <label>加速强度</label>
+          <input id="turbo" value="1.0">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>Mystic 强度</label>
+          <input id="mystic" value="0.35">
+        </div>
+      </div>
+      <div class="hint">选 <b>pika flex</b> 时只挂这一个 LoRA（强度固定 1.0），Mystic 与加速强度都不生效；换人、贴参考图、要脸准就用它。选 <b>Mystic + 加速</b> 才是原来那套质感配方。加速（turbo step600）填 <b>1.0</b> 为标准，<b>0.9</b> 更稳更细，超过 1.1 容易发糊。Mystic 保持 0.35。</div>
+
+      <div class="upscale">
+        <label class="ck"><input type="checkbox" id="up2x" checked> 出片后 2x 超分（lanczos 2 倍插值，只放大不磨皮不改脸）</label>        <div class="hint">勾上就多出一份 <b>文件名_2x.mp4</b>：576×1024 → 1152×2048，纯插值，脸和皮肤保持原样；不勾只出原尺寸。</div>
+      </div>
+
+      <div class="upscale">
+        <label class="ck"><input type="checkbox" id="sheetMode"> 出片后拼四视图（抽四镜中间帧 → 2×2 人物设定表 PNG）</label>
+        <div class="hint">配合上面「四视图设定片」按钮用：56 帧、736×1312、四镜头硬切，出片后自动生成 <b>_sheet.png</b>，这就是后续换人换场景的高一致性参考底。用这张图去截图给人物定妆，比单张脸图稳得多。</div>
+      </div>
+
+      <details id="advBox">
+        <summary>显存与预烤（进阶）</summary>
+        <label>显存节流 --gpu-limit</label>
+        <select id="gpuLimit">
+          <option value="off" selected>不限（最快）</option>
+          <option value="90">90%（跑片时还能开画布干活）</option>
+          <option value="75">75%</option>
+          <option value="50">50%（挂机跑，机器基本不烫）</option>
+        </select>
+        <label>refmod 预烤参考（一次烤好反复用，省 VAE 编码）</label>
+        <input id="refmod" placeholder="留空不用；例 jun_face:0.6">
+        <div class="hint">换人 / 局部重绘 / 首尾帧都在左上角的标签页里，各用各的槽位，互不干扰。</div>
+      </details>
+
+      <details>
+        <summary>高级参数（懂再改）</summary>
+        <label>主权重</label>
+        <select id="ckpt">
+          <option value="minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors">b25-49 int8（首尾帧用这个）</option>
+          <option value="minimax_h3_hybrid_fl2va_ref2va_b20-49-int8.safetensors">b20-49 int8</option>
+<option value="minimax-h3-ref2va-int4.safetensors" selected>Ref2VA int4（默认 · 启动约 37s · 无首尾帧）</option>
+          <option value="minimax_h3_fl2va_pruned_int8_convrot.safetensors">fl2va pruned int8</option>
+        </select>
+        <label>附加参数（tela 语法，空格分隔）</label>
+        <input id="extra" placeholder="--sampler piflow --steps 4 --cfg 1.0 --window-frames 141">
+        <div class="hint">长视频加 <code>--window-frames 141 --window-overlap 39</code>；首尾帧锁构图再加 <code>--first-frame</code>。</div>
+      </details>
+
+      <div class="actions">
+        <button class="primary" id="go">开始生成</button>
+        <button class="stop" id="stop">停止</button>
+      </div>
+      <div class="hint" id="msg"></div>
+    </div>
+  </aside>
+</main>
+
+<script>
+const S = { media: [], ff: null, lf: null };
+const $ = id => document.getElementById(id);
+const fmt = s => { s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60); const r = s % 60; return m + ':' + String(r).padStart(2, '0'); };
+
+function readB64(file){
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => res(String(fr.result));
+    fr.onerror = () => rej(new Error('读取失败'));
+    fr.readAsDataURL(file);
+  });
+}
+
+async function upload(file){
+  const dataUrl = await readB64(file);
+  const pure = dataUrl.slice(dataUrl.indexOf(',') + 1);
+  const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: file.name, data: pure }) });
+  const j = await r.json();
+  if (j.err) throw new Error(j.err);
+  S.media.push(j);
+  renderThumbs();
+}
+
+async function addFiles(list){
+  for (const f of list){
+    try { await upload(f); $('msg').textContent = '已加入：' + f.name; }
+    catch(e){ fail('上传失败：' + e.message); }
+  }
+}
+
+const drop = $('drop');
+drop.addEventListener('click', () => {
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.multiple = true;
+  inp.accept = 'image/*,video/*,audio/*';
+  inp.onchange = () => addFiles(inp.files);
+  inp.click();
+});
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('hot'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('hot'); }));
+drop.addEventListener('drop', e => addFiles(e.dataTransfer.files));
+
+// ---- 首尾帧（独立通道，FL2VA）----
+async function pickFrame(k){
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = 'image/*';
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0];
+    if (!f) return;
+    try {
+      const dataUrl = await readB64(f);
+      const pure = dataUrl.slice(dataUrl.indexOf(',') + 1);
+      const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: f.name, data: pure }) });
+      const j = await r.json();
+      if (j.err) throw new Error(j.err);
+      if (k === 'first') S.ff = j; else S.lf = j;
+      renderFrames();
+      $('msg').textContent = '已设' + (k === 'first' ? '首帧' : '尾帧') + '：' + (j.name || f.name);
+    } catch(e){ fail('上传失败：' + e.message); }
+  };
+  inp.click();
+}
+
+function renderFrames(){
+    [['first', 'ffFirst', S.ff], ['last', 'ffLast', S.lf]].forEach(([k, id, v]) => {
+    const b = $(id);
+    b.innerHTML = '';
+    const title = (k === 'first') ? '首帧' : '尾帧';
+    if (v){
+      b.classList.add('has');
+      const im = document.createElement('img');
+      im.src = v.url;
+      b.appendChild(im);
+      const nm = document.createElement('div');
+      nm.className = 'nm';
+      nm.textContent = v.name || title;
+      b.appendChild(nm);
+      const x = document.createElement('button');
+      x.className = 'tinyx';
+      x.textContent = '×';
+      x.onclick = ev => { ev.stopPropagation(); if (k === 'first') S.ff = null; else S.lf = null; renderFrames(); };
+      b.appendChild(x);
+    } else {
+      b.classList.remove('has');
+      const t = document.createElement('b');
+      t.textContent = title;
+      const s = document.createElement('small');
+      s.textContent = '点击上传';
+      b.appendChild(t); b.appendChild(s);
+    }
+  });
+}
+
+$('ffFirst').onclick = () => pickFrame('first');
+$('ffLast').onclick = () => pickFrame('last');
+
+function tagOf(m){
+  if (m.kind === 'image') return '<Picture ' + (S.media.filter(x => x.kind === 'image').indexOf(m) + 1) + '>';
+  if (m.kind === 'audio') return '<Audio ' + (S.media.filter(x => x.kind === 'audio').indexOf(m) + 1) + '>';
+  return '<Video ' + (S.media.filter(x => x.kind === 'video').indexOf(m) + 1) + '>';
+}
+
+function renderThumbs(){
+  const t = $('thumbs');
+  t.innerHTML = '';
+  S.media.forEach((m, i) => {
+    const c = document.createElement('div');
+    c.className = 'card';
+    if (m.kind === 'image'){
+      const im = document.createElement('img');
+      im.src = m.url;
+      c.appendChild(im);
+    } else if (m.kind === 'audio'){
+      const a = document.createElement('div');
+      a.className = 'aud';
+      a.textContent = '♪';
+      a.title = m.name || '音频';
+      c.appendChild(a);
+    } else {
+      const v = document.createElement('video');
+      v.src = m.url; v.muted = true; v.preload = 'metadata';
+      c.appendChild(v);
+    }
+    const b = document.createElement('div');
+    b.className = 'badge';
+    b.textContent = tagOf(m);
+    c.appendChild(b);
+    const x = document.createElement('button');
+    x.className = 'x';
+    x.textContent = '×';
+    x.onclick = ev => { ev.stopPropagation(); S.media.splice(i, 1); renderThumbs(); };
+    c.appendChild(x);
+    t.appendChild(c);
+  });
+  const tb = $('tagbtns');
+  tb.innerHTML = '';
+  S.media.forEach(m => {
+    const btn = document.createElement('button');
+    btn.textContent = '插入 ' + tagOf(m);
+    btn.onclick = () => insertTag(tagOf(m));
+    tb.appendChild(btn);
+  });
+}
+
+function insertTag(txt){
+  const ta = $('prompt');
+  const s = ta.selectionStart === null ? ta.value.length : ta.selectionStart;
+  const e = ta.selectionEnd === null ? ta.value.length : ta.selectionEnd;
+  ta.value = ta.value.slice(0, s) + txt + ta.value.slice(e);
+  ta.focus();
+  ta.selectionStart = s + txt.length;
+  ta.selectionEnd = s + txt.length;
+}
+
+$('clear').onclick = () => { S.media = []; S.ff = null; S.lf = null; renderThumbs(); renderFrames(); };
+
+$('tpl').onclick = () => {
+  const imgs = S.media.filter(x => x.kind === 'image');
+  const vids = S.media.filter(x => x.kind === 'video');
+  const auds = S.media.filter(x => x.kind === 'audio');
+  const p1 = imgs.length ? '<Picture 1>' : '(先放一张人物图)';
+  const p2 = imgs.length > 1 ? '<Picture 2>' : null;
+  const v1 = vids.length ? '<Video 1>' : null;
+  const a1 = auds.length ? '<Audio 1>' : null;
+  const L = [];
+  L.push('subject_definitions:');
+  L.push(p1 + ': 保持这张图里的脸、发型、体型与服装完全一致。');
+  if (p2) L.push(p2 + ': 场景与光线参考这张图，保持空间结构与光源方向。');
+  if (v1) L.push(v1 + ': 动作、机位与节奏参考这段视频。');
+  if (a1) L.push(a1 + ': 说话的音色、语气与语速参考这段音频。');
+  L.push('');
+  L.push('summary:');
+  if (v1) L.push('[reference generation] 用 ' + p1 + ' 里的人替换 ' + v1 + ' 中的主体，保留机位、身体动作与镜头轨迹。');
+  else if (p2) L.push('[reference generation] ' + p1 + ' 里的人置于 ' + p2 + ' 的场景中，做自然的短动作，镜头轻微推近。');
+  else L.push('[reference generation] ' + p1 + ' 里的人做一段自然的短动作，镜头缓慢推近，头发与衣料随动作轻晃。');
+  L.push('');
+  L.push('retention_analysis:');
+  L.push(p1 + ' (全片): 五官、发型、身形与服装完整保留自 ' + p1 + '。');
+  if (p2) L.push(p2 + ' (全片): 环境布局与光源方向保留自 ' + p2 + '。');
+  if (v1) L.push(v1 + ' (全片): 身体动作、转头与镜头轨迹取自 ' + v1 + '。');
+  L.push('');
+  L.push('detailed_description:');
+  L.push('[Shot 1] 竖版近景，浅景深。' + p1 + ' 里的人正面朝向镜头，眼神看镜头，肩颈放松，做一次缓慢的上身重心转移，呼吸可见，衣料随动作产生细褶。镜头匀速缓慢推近。');
+  L.push('');
+  L.push('overall_soundscape: 安静的室内环境底噪，轻微衣料摩擦声，接近人耳距离。' + (a1 ? '说话音色取自 ' + a1 + '。' : ''));
+  L.push('');
+  L.push('non_diegetic_music: N/A');
+  $('prompt').value = L.join('\n');
+};
+
+$('negless').onclick = () => { $('prompt').value = ''; };
+
+$('sheettpl').onclick = async () => {
+  $('msg').textContent = '正在取四视图模板…';
+  try {
+    const r = await fetch('/api/sheetprompt');
+    const j = await r.json();
+    if (!j.prompt) return fail('模板文件不存在：' + (j.file || ''));
+    $('prompt').value = j.prompt;
+    $('size').value = j.size || '736x1312';
+    const fr = $('frames');
+    const want = j.frames || '56';
+    if (![...fr.options].some(o => o.value === want)) {
+      const o = document.createElement('option');
+      o.value = want; o.textContent = want + ' · 四视图';
+      fr.appendChild(o);
+    }
+    fr.value = want;
+    $('sheetMode').checked = true;
+    $('msg').textContent = '已填好四视图模板：' + want + ' 帧 · ' + $('size').value + ' · 三张参考图依次是 脸/服装/侧脸';
+  } catch(e){ fail('取模板失败：' + e.message); }
+};
+
+function fail(m){ $('msg').innerHTML = '<span class="err">' + m + '</span>'; }
+
+// ---- 专区：常规参考 / 换人 / 局部重绘 / 首尾帧，各自独立槽位 ----
+const Z = { zone: 'ref', guide: null, face: null, canvas: null, mask: null };
+const SLOTS = [
+  ['slotGuide', 'guide', '引导视频', '要被改编的那段原片', 'video'],
+  ['slotFace', 'face', '目标人物', '要换成谁的脸 / 身型', 'image'],
+  ['slotCanvas', 'canvas', '源视频', '被改的那条片子', 'video'],
+  ['slotMask', 'mask', '遮罩', '白色=重画，黑色=保留', 'image'],
+];
+
+function renderSlots(){
+  SLOTS.forEach(([id, key, title, sub, kind]) => {
+    const b = $(id); if (!b) return;
+    const v = Z[key];
+    b.innerHTML = '';
+    if (v){
+      b.classList.add('has');
+      const el = document.createElement(kind === 'video' ? 'video' : 'img');
+      el.src = v.url;
+      if (kind === 'video'){ el.muted = true; el.preload = 'metadata'; }
+      b.appendChild(el);
+      const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = v.name || title;
+      b.appendChild(nm);
+      const x = document.createElement('button'); x.className = 'tinyx'; x.textContent = '×';
+      x.onclick = ev => { ev.stopPropagation(); Z[key] = null; renderSlots(); };
+      b.appendChild(x);
+    } else {
+      b.classList.remove('has');
+      const bb = document.createElement('b'); bb.textContent = title;
+      const ss = document.createElement('small'); ss.textContent = sub;
+      b.appendChild(bb); b.appendChild(ss);
+    }
+  });
+}
+
+async function pickSlot(key){
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = (key === 'guide' || key === 'canvas') ? 'video/*' : 'image/*';
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0];
+    if (!f) return;
+    try {
+      const dataUrl = await readB64(f);
+      const pure = dataUrl.slice(dataUrl.indexOf(',') + 1);
+      const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: f.name, data: pure }) });
+      const j = await r.json();
+      if (j.err) throw new Error(j.err);
+      Z[key] = j;
+      renderSlots();
+      $('msg').textContent = '已放入：' + (j.name || f.name);
+    } catch(e){ fail('上传失败：' + e.message); }
+  };
+  inp.click();
+}
+
+document.querySelectorAll('#zonebar button').forEach(b => {
+  b.onclick = () => {
+    Z.zone = b.dataset.zone;
+    document.querySelectorAll('#zonebar button').forEach(x => x.classList.toggle('on', x === b));
+    ['ref', 'remake', 'inpaint', 'flf'].forEach(z => $('zone-' + z).classList.toggle('on', z === Z.zone));
+  };
+});
+
+$('slotGuide').onclick = () => pickSlot('guide');
+$('slotFace').onclick = () => pickSlot('face');
+$('slotCanvas').onclick = () => pickSlot('canvas');
+$('slotMask').onclick = () => pickSlot('mask');
+
+// ---- 每个专区的示例提示词（H3 口径：正向句、动作叙述、光源只写一句）----
+const TPL = {
+  ref: '<Picture 1> 中的女子坐在窗边矮台上，双手自然放在膝上，缓慢抬头看向镜头，头发随动作轻晃，呼吸带起胸口轻微起伏，镜头固定不动。室内右侧柔和白光照明，光比偏暗。',
+  remake: '画面从贴近镜头的近景开始，人物正面看向镜头，随后镜头平稳地缓缓拉远成半身景，人物双手抬起比出剪刀手，笑容自然放松，白色耳机挂在颈间，白色衬衫配黑色短裙，户外巷子白天柔和散射光。',
+  inpaint: '人物保持原有动作与镜头位置，只把领口改成方领，衣料表面呈细密针织纹理，呼吸起伏维持轻微，双手位置不变。室内左侧柔光照明，光比偏暗。',
+  flf: '从第一张图的站姿开始，人物重心缓缓向右侧移动，双臂自然摆开，最后停在第二张图的坐姿，头发与衣料跟随移动轻摆。室内顶部柔光照明，光比偏暗。',
+};
+const TPLBTN = { ref: 'tplRef', remake: 'tplRemake', inpaint: 'tplInpaint', flf: 'tplFlf' };
+Object.keys(TPLBTN).forEach(k => {
+  const b = $(TPLBTN[k]);
+  if (b) b.onclick = () => { $('prompt').value = TPL[k]; $('msg').textContent = '已填入示例，把关键词换成你要的就行'; };
+});
+
+// ---- 提交 ----
+
+$('go').onclick = async () => {
+  $('msg').textContent = '正在提交…';
+  const advMode = (Z.zone === 'remake') ? 'remake' : (Z.zone === 'inpaint' ? 'inpaint' : 'normal');
+  const body = {
+    prompt: $('prompt').value,
+    refs: (Z.zone === 'ref' || Z.zone === 'flf') ? S.media.map(m => ({ path: m.path, kind: m.kind, size: $('refsize').value })) : [],
+    size: $('size').value,
+    frames: $('frames').value,
+    seed: $('seed').value,
+    audio: $('audio').value,
+    ckpt: $('ckpt').value,
+    lora_mode: $('loraMode').value,
+    mystic: $('mystic').value,
+    turbo: $('turbo').value,
+    upscale: $('up2x').checked,
+    sheet: $('sheetMode').checked,
+    first_frame: (Z.zone === 'flf' && S.ff) ? S.ff.path : '',
+    last_frame: (Z.zone === 'flf' && S.lf) ? S.lf.path : '',
+    extra: $('extra').value,
+    adv_mode: advMode,
+    adv_guide: Z.guide ? Z.guide.path : '',
+    adv_face: Z.face ? Z.face.path : '',
+    preset: 'viggle-remake',
+    pins: $('pins').value,
+    kf_until: $('kfUntil').value,
+    canvas: Z.canvas ? Z.canvas.path : '',
+    mask: Z.mask ? Z.mask.path : '',
+    mask_grow: $('maskGrow').value,
+    mask_feather: $('maskFeather').value,
+    mask_invert: $('maskInvert').checked,
+    denoise: $('denoise').value,
+    facefix: $('facefix').checked,
+    gpu_limit: $('gpuLimit').value,
+    refmod: $('refmod').value
+  };
+  try {
+    const r = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json();
+    if (j.err) return fail(j.err);
+    $('msg').textContent = '已提交：' + j.job;
+    loadJobs();
+  } catch(e){ fail('提交失败：' + e.message); }
+};
+
+$('stop').onclick = async () => {
+  const r = await fetch('/api/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  const j = await r.json();
+  $('msg').textContent = j.msg || 'ok';
+};
+
+$('freevram').onclick = async () => {
+  $('msg').textContent = '正在清空显存…';
+  try {
+    const r = await fetch('/api/freevram', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const j = await r.json();
+    $('msg').textContent = (j.msgs || []).join('；');
+    showGpu(j.gpu);
+  } catch(e){ fail('清空失败：' + e.message); }
+};
+
+const NAME = { idle: '待机', loading: '装载模型/编码', running: '生成中', done: '完成', error: '出错' };
+let curId = null;
+
+async function poll(){
+  try {
+    const r = await fetch('/api/status');
+    const j = await r.json();
+    $('dot').className = 'dot ' + j.status;
+    $('st').textContent = NAME[j.status] || j.status;
+    $('eta').textContent = (j.status !== 'idle' && j.elapsed) ? ('· 已用 ' + fmt(j.elapsed)) : '';
+    $('go').disabled = (j.status === 'loading' || j.status === 'running');
+
+    let pct = 0;
+    if (j.status === 'done') pct = 100;
+    else if (j.est && j.elapsed) pct = Math.min(95, Math.round(j.elapsed * 100 / j.est[0]));
+    $('pBar').style.width = pct + '%';
+    $('pTitle').textContent = (j.status === 'idle') ? '待机中' : (j.label || NAME[j.status]);
+    $('pElapsed').textContent = j.elapsed ? ('已用 ' + fmt(j.elapsed)) : '';
+    if (j.est && (j.status === 'loading' || j.status === 'running')){
+      const left = Math.max(0, j.est[0] - j.elapsed);
+      $('pEst').textContent = '预计还需 ' + fmt(left) + '（历史区间 ' + fmt(j.est[1]) + '–' + fmt(j.est[2]) + '）';
+    } else if (j.status === 'done'){
+      $('pEst').textContent = '总耗时 ' + fmt(j.elapsed);
+    } else if (j.status === 'idle'){
+      $('pEst').textContent = '';
+    }
+
+    const pre = $('log');
+    if (j.lines && j.lines.length){
+      pre.textContent = j.lines.join('\n');
+      pre.scrollTop = pre.scrollHeight;
+    }
+    if (j.id !== curId){
+      curId = j.id;
+      if (j.id) loadJobs();
+    }
+    if (j.status === 'done') $('msg').textContent = '出片完成';
+    if (j.status === 'error') fail('运行出错，看日志最后几行');
+  } catch(e){}
+}
+
+function showGpu(g){
+  if (!g || g.err){ $('gpuTxt').textContent = '读取失败'; return; }
+  $('gpuTxt').textContent = (g.used / 1024).toFixed(1) + ' / ' + (g.total / 1024).toFixed(1) + ' GB';
+  $('gpuBar').style.width = Math.min(100, g.used * 100 / g.total) + '%';
+  $('gpuUtil').textContent = 'GPU ' + g.util + '%';
+}
+
+async function pollGpu(){
+  try { const r = await fetch('/api/gpu'); showGpu(await r.json()); } catch(e){}
+}
+
+async function loadJobs(){
+  try {
+    const r = await fetch('/api/jobs');
+    const j = await r.json();
+    const tb = $('jobsBody');
+    tb.innerHTML = '';
+    const items = j.items || [];
+    $('jobCount').textContent = items.length;
+    items.forEach(it => {
+      const tr = document.createElement('tr');
+      const t = it.started ? new Date(it.started * 1000) : null;
+      let tTxt = '—';
+      if (t){
+        tTxt = String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0') + ' ' +
+               String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+      }
+      let dur = 0;
+      if (it.started && it.ended) dur = it.ended - it.started;
+      else if (it.started && (it.status === 'loading' || it.status === 'running')) dur = Date.now() / 1000 - it.started;
+      const stMap = { loading: '装载中', running: '生成中', done: '完成', error: '出错' };
+      const stTxt = (it.status === 'error' && it.note) ? '中断' : (stMap[it.status] || it.status);
+      tr.innerHTML = '<td>' + tTxt + '</td><td>' + (it.label || '') + '</td>' +
+        '<td><span class="tagpx ' + it.status + '" title="' + (it.note || '') + '">' + stTxt + '</span></td>' +
+        '<td>' + (dur ? fmt(dur) : '—') + '</td><td></td>';
+      const td = tr.lastChild;
+      if (it.log){
+        const b = document.createElement('button');
+        b.className = 'mini2';
+        b.textContent = '日志';
+        b.onclick = () => openLog(it);
+        td.appendChild(b);
+      }
+      if (it.out && it.status === 'done'){
+        const b2 = document.createElement('button');
+        b2.className = 'mini2';
+        b2.style.marginLeft = '6px';
+        b2.textContent = '成片';
+        b2.onclick = () => loadGallery(true);
+        td.appendChild(b2);
+      }
+      if ((it.status === 'done' || it.status === 'error') && (it.log || it.out)){
+        const b3 = document.createElement('button');
+        b3.className = 'mini2';
+        b3.style.marginLeft = '6px';
+        b3.textContent = '复用参数';
+        b3.title = '把这条的参数和素材导回画板，不自动开始';
+        b3.onclick = () => recall(it);
+        td.appendChild(b3);
+      }
+      tb.appendChild(tr);
+    });
+  } catch(e){}
+}
+
+async function openLog(it){
+  try {
+    const r = await fetch('/api/log?id=' + encodeURIComponent(it.id));
+    const j = await r.json();
+    $('log').textContent = j.log || '(没有日志)';
+    switchTab('log');
+  } catch(e){}
+}
+
+function setSel(el, v){
+  if (v === null || v === undefined || v === '') return;
+  if (!Array.prototype.some.call(el.options, o => o.value === v)){
+    const o = document.createElement('option');
+    o.value = v;
+    o.textContent = v;
+    el.appendChild(o);
+  }
+  el.value = v;
+}
+
+async function recall(it){
+  $('msg').textContent = '正在导回参数…';
+  try {
+    const r = await fetch('/api/recall?id=' + encodeURIComponent(it.id));
+    const j = await r.json();
+    if (j.err) return fail(j.err);
+    $('prompt').value = j.prompt || '';
+    setSel($('size'), j.size);
+    setSel($('frames'), j.frames);
+    $('seed').value = j.seed || '42';
+    setSel($('audio'), j.audio || 'none');
+    setSel($('refsize'), j.refsize || '0.92mp');
+    $('mystic').value = j.mystic || '0.35';
+    $('turbo').value = j.turbo || '1.0';
+    setSel($('loraMode'), j.lora_mode || 'pika');
+    setSel($('ckpt'), j.ckpt);
+    $('extra').value = j.extra || '';
+    const zk = (j.adv_mode === 'remake') ? 'remake' : (j.adv_mode === 'inpaint') ? 'inpaint'
+             : ((j.first_frame || j.last_frame) ? 'flf' : 'ref');
+    Z.zone = zk;
+    document.querySelectorAll('#zonebar button').forEach(x => x.classList.toggle('on', x.dataset.zone === zk));
+    ['ref', 'remake', 'inpaint', 'flf'].forEach(z => $('zone-' + z).classList.toggle('on', z === Z.zone));
+    $('pins').value = j.pins || '';
+    $('kfUntil').value = j.kf_until || '';
+    $('denoise').value = j.denoise || '0.35';
+    $('maskGrow').value = j.mask_grow || '';
+    $('maskFeather').value = j.mask_feather || '';
+    $('maskInvert').checked = !!j.mask_invert;
+    $('facefix').checked = !!j.facefix;
+    $('gpuLimit').value = j.gpu_limit || 'off';
+    $('refmod').value = j.refmod || '';
+    const nmOf = p => String(p).split(/[\\/]/).pop();
+    const asObj = v => (v && typeof v === 'object') ? v : (v ? { path: v, name: nmOf(v) } : null);
+    Z.canvas = asObj(j.canvas);
+    Z.mask = asObj(j.mask);
+    Z.guide = asObj(j.adv_guide);
+    Z.face = asObj(j.adv_face);
+
+    const refs = j.refs || [];
+    // 旧换人任务：引导视频/人物图还躺在 refs 里，按类型拆回专区
+    if (zk === 'remake' && (!Z.guide || !Z.face)){
+      const vid = refs.find(r => r.kind === 'video');
+      const img = refs.find(r => r.kind === 'image');
+      if (!Z.guide && vid) Z.guide = { path: vid.path, name: vid.name, url: vid.url };
+      if (!Z.face && img) Z.face = { path: img.path, name: img.name, url: img.url };
+    }
+    if (zk !== 'ref'){
+      S.media = refs.filter(r => r.kind === 'audio')
+        .map(r => ({ path: r.path, name: r.name, kind: r.kind, size: r.size || '0.92mp', url: r.url }));
+    } else {
+      S.media = refs.map(r => ({ path: r.path, name: r.name, kind: r.kind, size: r.size || '0.92mp', url: r.url }));
+    }
+    S.ff = j.first_frame || null;
+    S.lf = j.last_frame || null;
+    $('up2x').checked = (j.upscale !== false);
+    renderSlots();
+    renderThumbs();
+    renderFrames();
+    const sc = document.querySelector('aside .scroll');
+    if (sc) sc.scrollTop = 0;
+    $('msg').innerHTML = '已导回画板：参数和素材都填好了，点「开始生成」才会真的跑。' +
+      (j.guess ? '<br><span style="color:#ffb648">这条是旧任务，素材和部分参数是从日志推断的，核对一下再跑。</span>' : '');
+  } catch(e){ fail('导回失败：' + e.message); }
+}
+
+async function loadGallery(focus){
+  try {
+    const r = await fetch('/api/outputs');
+    const j = await r.json();
+    const g = $('gallery');
+    g.innerHTML = '';
+    (j.items || []).forEach(it => {
+      const d = document.createElement('div');
+      d.className = 'g';
+      const isImg = (it.kind === 'image') || /\.png$/i.test(it.name || '');
+      const v = document.createElement(isImg ? 'img' : 'video');
+      v.src = it.url;
+      if (!isImg){ v.controls = true; v.preload = 'metadata'; }
+      v.onclick = () => window.open(it.url, '_blank');
+      const n = document.createElement('div');
+      n.className = 'n';
+      n.textContent = it.name + ' · ' + (it.size / 1048576).toFixed(1) + 'MB';
+      d.appendChild(v);
+      d.appendChild(n);
+      g.appendChild(d);
+    });
+    if (!(j.items || []).length){
+      g.innerHTML = '<div style="color:#6b788d;font-size:12px">还没有成片</div>';
+    }
+    if (focus) switchTab('gal');
+  } catch(e){}
+}
+
+function switchTab(name){
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.pane === name));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + name));
+  if (name === 'gal') loadGallery(false);
+}
+document.querySelectorAll('.tabs button').forEach(b => { b.onclick = () => switchTab(b.dataset.pane); });
+
+renderSlots();
+renderThumbs();
+loadJobs();
+loadGallery(false);
+poll();
+pollGpu();
+setInterval(poll, 1000);
+setInterval(pollGpu, 2000);
+setInterval(() => { if ($('pane-jobs').classList.contains('on')) loadJobs(); }, 3000);
+setInterval(() => { if ($('pane-gal').classList.contains('on')) loadGallery(false); }, 4000);
+</script>
+</body>
+</html>
